@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kosfinder/core/validators.dart';
 import 'package:kosfinder/models/kos_model.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
+import 'package:kosfinder/screens/kos_detail_screen.dart';
 import 'package:provider/provider.dart';
 
 /// Layar utama pencari kos tanpa login yang menampilkan daftar kos publik.
@@ -128,7 +129,13 @@ class _KosCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () {},
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => KosDetailScreen(kos: kos),
+            ),
+          );
+        },
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
