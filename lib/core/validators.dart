@@ -100,4 +100,59 @@ class Validators {
     }
     return null;
   }
+
+  /// Memvalidasi kolom teks wajib agar tidak kosong atau berisi spasi saja.
+  static String? validateRequiredText(String? value, String fieldLabel) {
+    if ((value?.trim() ?? '').isEmpty) {
+      return '$fieldLabel wajib diisi.';
+    }
+    return null;
+  }
+
+  /// Mengonversi teks angka (mengabaikan pemisah ribuan `.`) menjadi integer.
+  static int? parseIntValue(String? value) {
+    final cleaned = (value?.trim() ?? '').replaceAll('.', '');
+    if (cleaned.isEmpty) return null;
+    return int.tryParse(cleaned);
+  }
+
+  /// Memvalidasi harga sewa bulanan (`> 0`).
+  static String? validatePricePerMonth(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Harga per bulan wajib diisi.';
+    }
+    final parsed = parseIntValue(trimmed);
+    if (parsed == null) {
+      return 'Harga harus berupa angka yang valid.';
+    }
+    if (parsed <= 0) {
+      return 'Harga per bulan harus lebih dari 0.';
+    }
+    return null;
+  }
+
+  /// Memvalidasi jumlah kamar kosong (`>= 0`).
+  static String? validateAvailableRooms(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Jumlah kamar kosong wajib diisi.';
+    }
+    final parsed = parseIntValue(trimmed);
+    if (parsed == null) {
+      return 'Jumlah kamar harus berupa angka bulat.';
+    }
+    if (parsed < 0) {
+      return 'Jumlah kamar tidak boleh kurang dari 0.';
+    }
+    return null;
+  }
+
+  /// Memvalidasi pilihan jenis kos (`Putra`, `Putri`, atau `Campur`).
+  static String? validateGenderType(String? value) {
+    if (value == null || !genderTypes.contains(value)) {
+      return 'Jenis kos wajib dipilih.';
+    }
+    return null;
+  }
 }

@@ -3,6 +3,7 @@ import 'package:kosfinder/core/validators.dart';
 import 'package:kosfinder/models/kos_model.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/owner_kos_provider.dart';
+import 'package:kosfinder/screens/kos_form_screen.dart';
 import 'package:provider/provider.dart';
 
 /// Halaman pengelolaan kos milik pemilik yang telah login.
@@ -58,16 +59,23 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     }
   }
 
-  void _handleAddKos(BuildContext context) {
+  Future<void> _handleAddKos(BuildContext context) async {
     if (widget.onAddKos != null) {
       widget.onAddKos!();
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Form tambah kos akan tersedia di tahap berikutnya.'),
+
+    final initialWhatsapp = context.read<AuthProvider>().profile?.whatsapp;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => KosFormScreen(initialWhatsapp: initialWhatsapp),
       ),
     );
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kos berhasil ditambahkan.')),
+      );
+    }
   }
 
   void _handleEditKos(BuildContext context, KosModel kos) {
