@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/core/validators.dart';
 import 'package:kosfinder/models/kos_model.dart';
+import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/about_screen.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
+import 'package:kosfinder/screens/owner_auth_screen.dart';
+import 'package:kosfinder/screens/owner_dashboard_screen.dart';
 import 'package:provider/provider.dart';
 
 /// Layar utama pencari kos tanpa login yang menampilkan daftar, pencarian, filter, dan urutan kos.
@@ -116,6 +119,21 @@ class _KosListScreenState extends State<KosListScreen> {
       appBar: AppBar(
         title: const Text('KosFinder'),
         actions: [
+          TextButton.icon(
+            key: const Key('owner_access_button'),
+            onPressed: () {
+              final isLoggedIn = context.read<AuthProvider>().isLoggedIn;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => isLoggedIn
+                      ? const OwnerDashboardScreen()
+                      : const OwnerAuthScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.person_outline, size: 20),
+            label: const Text('Pemilik'),
+          ),
           IconButton(
             tooltip: 'Tentang Aplikasi',
             icon: const Icon(Icons.info_outline),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/core/app_config.dart';
+import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
+import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/kos_list_screen.dart';
 import 'package:provider/provider.dart';
@@ -41,18 +43,29 @@ class KosFinderApp extends StatelessWidget {
   /// Optional override [KosRepository] untuk kebutuhan pengujian.
   final KosRepository? kosRepository;
 
+  /// Optional override [AuthRepository] untuk kebutuhan pengujian.
+  final AuthRepository? authRepository;
+
   /// Membuat [KosFinderApp].
   const KosFinderApp({
     super.key,
     this.supabaseReady = false,
     this.configError,
     this.kosRepository,
+    this.authRepository,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<KosListProvider>(
-      create: (_) => KosListProvider(repository: kosRepository),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<KosListProvider>(
+          create: (_) => KosListProvider(repository: kosRepository),
+        ),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) => AuthProvider(repository: authRepository),
+        ),
+      ],
       child: MaterialApp(
         title: 'KosFinder',
         debugShowCheckedModeBanner: false,
@@ -66,7 +79,7 @@ class KosFinderApp extends StatelessWidget {
   }
 }
 
-// Dipertahankan sementara agar test/widget_test.dart bawaan tetap lulus tanpa diubah di T03.
+// Dipertahankan sementara agar test/widget_test.dart bawaan tetap lulus tanpa diubah.
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
