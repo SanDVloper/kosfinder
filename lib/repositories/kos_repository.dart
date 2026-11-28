@@ -187,6 +187,10 @@ class KosRepository {
   )? _updateKosRowsOverride;
   final Future<List<Map<String, dynamic>>> Function(String kosId)?
       _deleteKosRowsOverride;
+  final Future<List<Map<String, dynamic>>> Function(
+    String kosId,
+    int availableRooms,
+  )? _updateAvailableRoomsRowsOverride;
 
   /// Membuat [KosRepository] dengan optional client atau override query untuk unit test.
   KosRepository({
@@ -197,6 +201,7 @@ class KosRepository {
     this._createKosRowOverride,
     this._updateKosRowsOverride,
     this._deleteKosRowsOverride,
+    this._updateAvailableRoomsRowsOverride,
   });
 
   SupabaseClient get _supabase => _client ?? Supabase.instance.client;
@@ -323,6 +328,49 @@ class KosRepository {
       throw _mapError(
         e,
         fallbackMessage: 'Terjadi kesalahan saat memperbarui data kos.',
+      );
+    }
+  }
+
+  /// Memperbarui cepat jumlah kamar kosong pada kos [kosId] (`availableRooms >= 0`);
+  /// melempar [KosRepositoryException] bila jumlah `< 0` atau 0 baris berubah (RLS).
+  Future<KosModel> updateAvailableRooms({
+    required String kosId,
+    required int availableRooms,
+  }) async {
+    if (availableRooms < 0) {
+      throw const KosRepositoryException(
+        'Jumlah kamar kosong tidak boleh negatif (minimal 0).',
+      );
+    }
+
+    try {
+      final rows = _updateAvailableRoomsRowsOverride != null
+          ? await _updateAvailableRoomsRowsOverride(kosId, availableRooms)
+          : List<Map<String, dynamic>>.from(
+              await _supabase
+                  .from('kos')
+                  .update(<String, dynamic>{
+                    'available_rooms': availableRooms,
+                    'updated_at': DateTime.now().toUtc().toIso8601String(),
+                  })
+                  .eq('id', kosId)
+                  .select(),
+            );
+
+      if (rows.isEmpty) {
+        throw const KosRepositoryException(
+          'Akses ditolak. Anda hanya dapat mengubah kos milik Anda sendiri.',
+          isUnauthorized: true,
+        );
+      }
+
+      return KosModel.fromJson(rows.first);
+    } catch (e) {
+      throw _mapError(
+        e,
+        fallbackMessage:
+            'Terjadi kesalahan saat memperbarui ketersediaan kamar.',
       );
     }
   }

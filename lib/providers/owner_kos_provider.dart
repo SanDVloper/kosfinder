@@ -119,6 +119,44 @@ class OwnerKosProvider extends ChangeNotifier {
     }
   }
 
+  /// Memperbarui cepat jumlah kamar kosong pada kos [kosId] (`availableRooms >= 0`)
+  /// dan menyinkronkan item di daftar pemilik.
+  Future<KosModel?> updateAvailableRooms({
+    required String kosId,
+    required int availableRooms,
+  }) async {
+    if (availableRooms < 0) {
+      _errorMessage = 'Jumlah kamar kosong tidak boleh negatif (minimal 0).';
+      notifyListeners();
+      return null;
+    }
+
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updated = await _repository.updateAvailableRooms(
+        kosId: kosId,
+        availableRooms: availableRooms,
+      );
+      _items = _items
+          .map((item) => item.id == kosId ? updated : item)
+          .toList();
+      _errorMessage = null;
+      return updated;
+    } on KosRepositoryException catch (e) {
+      _errorMessage = e.message;
+      return null;
+    } catch (_) {
+      _errorMessage = 'Terjadi kesalahan saat memperbarui ketersediaan kamar.';
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
   /// Menghapus permanen kos [kosId] lalu menghapusnya dari daftar pemilik bila berhasil.
   Future<bool> deleteKos(String kosId) async {
     _isSubmitting = true;
