@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kosfinder/core/validators.dart';
 import 'package:kosfinder/models/kos_model.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
+import 'package:kosfinder/screens/about_screen.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -37,6 +38,19 @@ class _KosListScreenState extends State<KosListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('KosFinder'),
+        actions: [
+          IconButton(
+            tooltip: 'Tentang Aplikasi',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AboutScreen(),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: widget.configError != null
           ? _StatusStateView(
