@@ -1,18 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/core/validators.dart';
+import 'package:kosfinder/models/kos_model.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
 import 'package:kosfinder/providers/owner_kos_provider.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:provider/provider.dart';
 
-/// Form penambahan data kos oleh pemilik yang telah login.
+/// Form penambahan maupun pengubahan data kos oleh pemilik yang telah login.
 class KosFormScreen extends StatefulWidget {
-  /// Nomor WhatsApp awal (misalnya dari profil pemilik) untuk memudahkan pengisian.
+  /// Nomor WhatsApp awal (misalnya dari profil pemilik) untuk mode tambah kos.
   final String? initialWhatsapp;
 
+  /// Data kos yang akan diubah; jika `null` maka form berjalan pada mode tambah.
+  final KosModel? existingKos;
+
   /// Membuat [KosFormScreen].
-  const KosFormScreen({super.key, this.initialWhatsapp});
+  const KosFormScreen({
+    super.key,
+    this.initialWhatsapp,
+    this.existingKos,
+  });
+
+  /// Bernilai `true` apabila layar dibuka untuk mengubah kos yang sudah ada.
+  bool get isEditMode => existingKos != null;
 
   @override
   State<KosFormScreen> createState() => _KosFormScreenState();
@@ -21,13 +32,13 @@ class KosFormScreen extends StatefulWidget {
 class _KosFormScreenState extends State<KosFormScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _areaController = TextEditingController();
-  final TextEditingController _addressController = TextEditingController();
-  final TextEditingController _priceController = TextEditingController();
-  final TextEditingController _roomsController = TextEditingController();
+  late final TextEditingController _nameController;
+  late final TextEditingController _areaController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _priceController;
+  late final TextEditingController _roomsController;
   late final TextEditingController _whatsappController;
-  final TextEditingController _descriptionController = TextEditingController();
+  late final TextEditingController _descriptionController;
 
   String? _selectedGender;
   final Set<String> _selectedFacilities = <String>{};
@@ -35,9 +46,28 @@ class _KosFormScreenState extends State<KosFormScreen> {
   @override
   void initState() {
     super.initState();
-    _whatsappController = TextEditingController(
-      text: widget.initialWhatsapp ?? '',
+    final kos = widget.existingKos;
+    _nameController = TextEditingController(text: kos?.name ?? '');
+    _areaController = TextEditingController(text: kos?.area ?? '');
+    _addressController = TextEditingController(text: kos?.address ?? '');
+    _priceController = TextEditingController(
+      text: kos != null ? kos.pricePerMonth.toString() : '',
     );
+    _roomsController = TextEditingController(
+      text: kos != null ? kos.availableRooms.toString() : '',
+    );
+    _whatsappController = TextEditingController(
+      text: kos?.contactWhatsapp ?? widget.initialWhatsapp ?? '',
+    );
+    _descriptionController = TextEditingController(
+      text: kos?.description ?? '',
+    );
+
+    if (kos != null) {
+      _selectedGender = kos.genderType;
+      _selectedFacilities.addAll(kos.facilities);
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<OwnerKosProvider>().clearError();
@@ -59,17 +89,6 @@ class _KosFormScreenState extends State<KosFormScreen> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final authProvider = context.read<AuthProvider>();
-    final ownerId = authProvider.currentUserId;
-    if (ownerId == null || ownerId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sesi pemilik tidak ditemukan. Silakan masuk ulang.'),
-        ),
-      );
-      return;
-    }
-
     final price = Validators.parseIntValue(_priceController.text)!;
     final rooms = Validators.parseIntValue(_roomsController.text)!;
     final facilities = Validators.standardFacilities
@@ -89,12 +108,30 @@ class _KosFormScreenState extends State<KosFormScreen> {
     );
 
     final ownerKosProvider = context.read<OwnerKosProvider>();
-    final created = await ownerKosProvider.createKos(
-      ownerId: ownerId,
-      draft: draft,
-    );
+    final KosModel? savedKos;
 
-    if (created != null && mounted) {
+    if (widget.isEditMode) {
+      savedKos = await ownerKosProvider.updateKos(
+        kosId: widget.existingKos!.id,
+        draft: draft,
+      );
+    } else {
+      final ownerId = context.read<AuthProvider>().currentUserId;
+      if (ownerId == null || ownerId.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sesi pemilik tidak ditemukan. Silakan masuk ulang.'),
+          ),
+        );
+        return;
+      }
+      savedKos = await ownerKosProvider.createKos(
+        ownerId: ownerId,
+        draft: draft,
+      );
+    }
+
+    if (savedKos != null && mounted) {
       try {
         Provider.of<KosListProvider>(context, listen: false).loadKos();
       } on ProviderNotFoundException {
@@ -111,7 +148,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tambah Kos'),
+        title: Text(widget.isEditMode ? 'Ubah Kos' : 'Tambah Kos'),
       ),
       body: Consumer<OwnerKosProvider>(
         builder: (context, ownerKosProvider, _) {
@@ -293,7 +330,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Simpan'),
+                        : Text(widget.isEditMode ? 'Simpan Perubahan' : 'Simpan'),
                   ),
                 ],
               ),

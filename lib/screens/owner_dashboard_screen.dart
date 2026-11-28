@@ -78,18 +78,22 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     }
   }
 
-  void _handleEditKos(BuildContext context, KosModel kos) {
+  Future<void> _handleEditKos(BuildContext context, KosModel kos) async {
     if (widget.onEditKos != null) {
       widget.onEditKos!(kos);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Form ubah kos untuk ${kos.name} akan tersedia di tahap berikutnya.',
-        ),
+
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => KosFormScreen(existingKos: kos),
       ),
     );
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Data kos berhasil diperbarui.')),
+      );
+    }
   }
 
   @override
