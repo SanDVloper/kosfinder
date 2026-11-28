@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kosfinder/core/app_config.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_list_provider.dart';
+import 'package:kosfinder/providers/owner_kos_provider.dart';
 import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/kos_list_screen.dart';
@@ -64,6 +65,9 @@ class KosFinderApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<AuthProvider>(
           create: (_) => AuthProvider(repository: authRepository),
+        ),
+        ChangeNotifierProvider<OwnerKosProvider>(
+          create: (_) => OwnerKosProvider(repository: kosRepository),
         ),
       ],
       child: MaterialApp(

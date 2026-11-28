@@ -86,6 +86,68 @@ class KosQueryFilter {
   }
 }
 
+/// Payload input form untuk menambah atau mengubah data kos oleh pemilik.
+class KosDraft {
+  /// Nama kos.
+  final String name;
+
+  /// Area kos (teks bebas).
+  final String area;
+
+  /// Alamat lengkap kos.
+  final String address;
+
+  /// Harga sewa per bulan dalam Rupiah (`> 0`).
+  final int pricePerMonth;
+
+  /// Jenis kos (`Putra`, `Putri`, atau `Campur`).
+  final String genderType;
+
+  /// Jumlah kamar kosong (`>= 0`).
+  final int availableRooms;
+
+  /// Daftar fasilitas baku kos.
+  final List<String> facilities;
+
+  /// Nomor WhatsApp kontak kos.
+  final String contactWhatsapp;
+
+  /// Deskripsi tambahan (opsional).
+  final String? description;
+
+  /// Membuat [KosDraft].
+  const KosDraft({
+    required this.name,
+    required this.area,
+    required this.address,
+    required this.pricePerMonth,
+    required this.genderType,
+    required this.availableRooms,
+    required this.facilities,
+    required this.contactWhatsapp,
+    this.description,
+  });
+
+  /// Mengonversi draft menjadi map siap kirim untuk `INSERT` atau `UPDATE` Supabase.
+  Map<String, dynamic> toPayload({String? ownerId, DateTime? updatedAt}) {
+    final trimmedDesc = description?.trim();
+    return <String, dynamic>{
+      if (ownerId != null) 'owner_id': ownerId.trim(),
+      'name': name.trim(),
+      'area': area.trim(),
+      'address': address.trim(),
+      'price_per_month': pricePerMonth,
+      'gender_type': genderType.trim(),
+      'available_rooms': availableRooms,
+      'facilities': List<String>.from(facilities),
+      'contact_whatsapp': contactWhatsapp.trim(),
+      'description':
+          trimmedDesc == null || trimmedDesc.isEmpty ? null : trimmedDesc,
+      if (updatedAt != null) 'updated_at': updatedAt.toUtc().toIso8601String(),
+    };
+  }
+}
+
 /// Pengecualian domain saat mengakses data kos di [KosRepository].
 class KosRepositoryException implements Exception {
   /// Pesan kesalahan yang aman ditampilkan ke pengguna.
@@ -94,8 +156,15 @@ class KosRepositoryException implements Exception {
   /// Menandai apakah error berasal dari gangguan jaringan/koneksi server.
   final bool isConnectionError;
 
+  /// Menandai apakah operasi ditolak oleh kebijakan akses (RLS).
+  final bool isUnauthorized;
+
   /// Membuat [KosRepositoryException].
-  const KosRepositoryException(this.message, {this.isConnectionError = false});
+  const KosRepositoryException(
+    this.message, {
+    this.isConnectionError = false,
+    this.isUnauthorized = false,
+  });
 
   @override
   String toString() => message;
@@ -108,12 +177,26 @@ class KosRepository {
       _fetchPublicRowsOverride;
   final Future<List<Map<String, dynamic>>> Function(KosQueryFilter filter)?
       _fetchFilteredPublicRowsOverride;
+  final Future<List<Map<String, dynamic>>> Function(String ownerId)?
+      _fetchOwnerRowsOverride;
+  final Future<Map<String, dynamic>> Function(String ownerId, KosDraft draft)?
+      _createKosRowOverride;
+  final Future<List<Map<String, dynamic>>> Function(
+    String kosId,
+    KosDraft draft,
+  )? _updateKosRowsOverride;
+  final Future<List<Map<String, dynamic>>> Function(String kosId)?
+      _deleteKosRowsOverride;
 
   /// Membuat [KosRepository] dengan optional client atau override query untuk unit test.
   KosRepository({
     this._client,
     this._fetchPublicRowsOverride,
     this._fetchFilteredPublicRowsOverride,
+    this._fetchOwnerRowsOverride,
+    this._createKosRowOverride,
+    this._updateKosRowsOverride,
+    this._deleteKosRowsOverride,
   });
 
   SupabaseClient get _supabase => _client ?? Supabase.instance.client;
@@ -160,19 +243,113 @@ class KosRepository {
       }
 
       return rows.map(KosModel.fromJson).toList();
-    } on KosRepositoryException {
-      rethrow;
-    } on PostgrestException catch (e) {
-      throw KosRepositoryException('Gagal memuat data kos: ${e.message}');
     } catch (e) {
-      if (_looksLikeConnectionError(e)) {
+      throw _mapError(e, fallbackMessage: 'Terjadi kesalahan saat memuat data kos.');
+    }
+  }
+
+  /// Mengambil daftar seluruh kos milik pemilik dengan ID [ownerId].
+  Future<List<KosModel>> fetchOwnerKos(String ownerId) async {
+    try {
+      final rows = _fetchOwnerRowsOverride != null
+          ? await _fetchOwnerRowsOverride(ownerId)
+          : List<Map<String, dynamic>>.from(
+              await _supabase
+                  .from('kos')
+                  .select()
+                  .eq('owner_id', ownerId)
+                  .order('created_at', ascending: false),
+            );
+
+      return rows.map(KosModel.fromJson).toList();
+    } catch (e) {
+      throw _mapError(
+        e,
+        fallbackMessage: 'Terjadi kesalahan saat memuat daftar kos milik Anda.',
+      );
+    }
+  }
+
+  /// Menambahkan kos baru milik [ownerId] ke Supabase.
+  Future<KosModel> createKos({
+    required String ownerId,
+    required KosDraft draft,
+  }) async {
+    try {
+      final row = _createKosRowOverride != null
+          ? await _createKosRowOverride(ownerId, draft)
+          : Map<String, dynamic>.from(
+              await _supabase
+                  .from('kos')
+                  .insert(draft.toPayload(ownerId: ownerId))
+                  .select()
+                  .single(),
+            );
+
+      return KosModel.fromJson(row);
+    } catch (e) {
+      throw _mapError(
+        e,
+        fallbackMessage: 'Terjadi kesalahan saat menambahkan data kos.',
+      );
+    }
+  }
+
+  /// Memperbarui data kos [kosId]; melempar error akses ditolak bila 0 baris berubah (RLS).
+  Future<KosModel> updateKos({
+    required String kosId,
+    required KosDraft draft,
+  }) async {
+    try {
+      final rows = _updateKosRowsOverride != null
+          ? await _updateKosRowsOverride(kosId, draft)
+          : List<Map<String, dynamic>>.from(
+              await _supabase
+                  .from('kos')
+                  .update(draft.toPayload(updatedAt: DateTime.now().toUtc()))
+                  .eq('id', kosId)
+                  .select(),
+            );
+
+      if (rows.isEmpty) {
         throw const KosRepositoryException(
-          'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
-          isConnectionError: true,
+          'Akses ditolak. Anda hanya dapat mengubah kos milik Anda sendiri.',
+          isUnauthorized: true,
         );
       }
-      throw const KosRepositoryException(
-        'Terjadi kesalahan saat memuat data kos.',
+
+      return KosModel.fromJson(rows.first);
+    } catch (e) {
+      throw _mapError(
+        e,
+        fallbackMessage: 'Terjadi kesalahan saat memperbarui data kos.',
+      );
+    }
+  }
+
+  /// Menghapus permanen kos [kosId]; melempar error akses ditolak bila 0 baris terhapus (RLS).
+  Future<void> deleteKos(String kosId) async {
+    try {
+      final rows = _deleteKosRowsOverride != null
+          ? await _deleteKosRowsOverride(kosId)
+          : List<Map<String, dynamic>>.from(
+              await _supabase
+                  .from('kos')
+                  .delete()
+                  .eq('id', kosId)
+                  .select('id'),
+            );
+
+      if (rows.isEmpty) {
+        throw const KosRepositoryException(
+          'Akses ditolak. Anda hanya dapat menghapus kos milik Anda sendiri.',
+          isUnauthorized: true,
+        );
+      }
+    } catch (e) {
+      throw _mapError(
+        e,
+        fallbackMessage: 'Terjadi kesalahan saat menghapus data kos.',
       );
     }
   }
@@ -215,6 +392,37 @@ class KosRepository {
     });
 
     return filtered;
+  }
+
+  static KosRepositoryException _mapError(
+    Object error, {
+    required String fallbackMessage,
+  }) {
+    if (error is KosRepositoryException) {
+      return error;
+    }
+
+    if (error is PostgrestException) {
+      final msgLower = error.message.toLowerCase();
+      if (error.code == '42501' ||
+          msgLower.contains('row-level security') ||
+          msgLower.contains('permission denied')) {
+        return KosRepositoryException(
+          'Akses ditolak: ${error.message}',
+          isUnauthorized: true,
+        );
+      }
+      return KosRepositoryException('Gagal memuat/menyimpan data kos: ${error.message}');
+    }
+
+    if (_looksLikeConnectionError(error)) {
+      return const KosRepositoryException(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        isConnectionError: true,
+      );
+    }
+
+    return KosRepositoryException(fallbackMessage);
   }
 
   static bool _looksLikeConnectionError(Object error) {
