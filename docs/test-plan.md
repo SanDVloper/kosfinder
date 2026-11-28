@@ -1,0 +1,43 @@
+# Rencana Pengujian (Test Plan) — KosFinder (Versi 1)
+
+**Acuan:** `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `AGENTS.md`
+
+## Prasyarat Pengujian
+
+- Aplikasi dijalankan di perangkat/emulator Android atau Windows dengan `.env` berisi `SUPABASE_URL` dan `SUPABASE_ANON_KEY`.
+- Database Supabase telah menerapkan skema dan kebijakan RLS dari `supabase/migrations/001_init.sql`.
+- Tersedia dua akun pemilik uji (`Pemilik A` dan `Pemilik B`) yang masing-masing memiliki minimal satu data kos di tabel `public.kos`.
+- Tersedia klien HTTP (mis. `curl` atau Postman) dengan access token (JWT) `Pemilik A` untuk menguji penolakan RLS lintas pemilik melalui API langsung.
+
+## Tabel Pengujian Manual & Penerimaan (Acceptance Test)
+
+| ID | AC Terkait | Langkah | Hasil yang Diharapkan | Hasil Nyata | Lulus |
+| --- | --- | --- | --- | --- | --- |
+| `TC01` | `US01-AC1` | Buka aplikasi tanpa login saat tabel `public.kos` berisi minimal satu kos berkamar `> 0` dan satu kos berkamar `0`. Amati daftar kos lalu tap salah satu kartu. | Daftar kos tampil tanpa foto (nama, area, jenis, harga/bulan, jumlah kamar atau badge `"Penuh"` bila kamar `0`). Tap kartu membuka detail kos lengkap. | | |
+| `TC02` | `US01-AC2` | *(Negatif: Hasil Kosong)* Kosongkan seluruh baris pada tabel `public.kos`, lalu buka atau muat ulang layar daftar kos. | Tampil empty state (`Belum ada data kos`) beserta tombol `Muat Ulang` tanpa error atau crash. | | |
+| `TC03` | `US01-AC3` | *(Negatif: Tanpa Internet)* Matikan Wi-Fi/data seluler, lalu buka atau muat ulang layar daftar kos. Selanjutnya aktifkan kembali internet dan tekan `Coba Lagi`. | Saat offline aplikasi tidak crash dan menampilkan pesan gangguan koneksi + tombol `Coba Lagi`. Setelah internet aktif dan `Coba Lagi` ditekan, daftar kos berhasil dimuat. | | |
+| `TC04` | `US02-AC1` | Pada daftar kos, isi kolom cari area (mis. `Banyuasri`), buka `Filter`, isi harga min & maks, pilih jenis (`Putra`/`Putri`/`Campur`), centang ≥ 2 fasilitas baku (mis. `WiFi` dan `AC`), tekan `Terapkan Filter`, lalu ubah urutan (`Termurah`, `Termahal`, `Terbaru`). | Hanya kos yang cocok area, rentang harga, jenis, dan memiliki **semua** fasilitas terpilih (logika AND) yang tampil sesuai urutan yang dipilih. | | |
+| `TC05` | `US02-AC2` | *(Negatif: Hasil Kosong Filter)* Masukkan kata kunci area atau kombinasi filter yang tidak cocok dengan data kos mana pun, lalu terapkan. | Tampil pesan tidak ada hasil (`Tidak ada kos yang sesuai`), saran ubah filter, dan tombol `Reset Filter`. | | |
+| `TC06` | `US02-AC1` | *(Negatif: Input Tidak Valid)* Buka panel `Filter`, masukkan `Harga Min / bulan` lebih besar dari `Harga Max / bulan` (mis. `1000000` dan `500000`), lalu tekan `Terapkan Filter`. | Filter tidak diterapkan dan tampil pesan validasi `Harga minimum tidak boleh lebih besar dari harga maksimum.`. | | |
+| `TC07` | `US03-AC1` | Buka detail salah satu kos pada perangkat yang terpasang aplikasi WhatsApp, lalu tekan tombol buka WhatsApp. | Aplikasi WhatsApp terbuka langsung ke nomor `contact_whatsapp` kos tersebut. | | |
+| `TC08` | `US03-AC2` | Buka detail salah satu kos, tekan tombol salin nomor (serta uji tekan buka WhatsApp pada perangkat tanpa WhatsApp). | Nomor telepon tersalin ke clipboard disertai notifikasi konfirmasi (atau tampil panduan salin nomor saat WhatsApp tidak tersedia). | | |
+| `TC09` | `US04-AC1` | Dari daftar kos tekan tombol `Pemilik`, buka tab `Daftar`, isi nama lengkap, nomor WA valid (`08...`/`+62...`), email baru, dan password valid (≥ 6 karakter), lalu tekan `Daftar`. | Akun langsung aktif tanpa verifikasi email dan pengguna langsung masuk ke halaman `Kelola Kos` (`OwnerDashboardScreen`). | | |
+| `TC10` | `US04-AC2` | *(Negatif: Input/Email Duplikat)* Pada tab `Daftar`, isi formulir menggunakan alamat email yang sudah terdaftar di Supabase Auth, lalu tekan `Daftar`. | Pendaftaran ditolak dan tampil pesan bahwa email sudah terdaftar. | | |
+| `TC11` | `US04-AC2` | *(Negatif: Input & Kredensial Tidak Valid)* (1) Tekan `Daftar` saat kolom kosong, format WA salah (`123`), atau password `< 6` karakter. (2) Pada tab `Masuk`, login dengan password salah. | (1) Pesan error validasi tampil pada masing-masing kolom terkait. (2) Login ditolak dengan pesan kredensial masuk salah. | | |
+| `TC12` | `US04-AC2` | *(Negatif: Tanpa Internet)* Matikan koneksi internet perangkat, lalu tekan tombol `Masuk` atau `Daftar` pada `OwnerAuthScreen`. | Permintaan ditolak tanpa crash dan tampil pesan gangguan koneksi. | | |
+| `TC13` | `US05-AC1` | Login sebagai `Pemilik A`, tekan `Tambah Kos`, isi seluruh kolom wajib valid (nama, area, alamat, harga `> 0`, jenis, kamar `>= 0`, ≥ 1 fasilitas baku, kontak WA valid) serta deskripsi opsional, tekan `Simpan`. Ulangi sekali lagi untuk kos kedua. | Kedua kos tersimpan ke Supabase dengan `owner_id` milik `Pemilik A` dan tampil pada `Kelola Kos` maupun daftar publik. | | |
+| `TC14` | `US05-AC2` | *(Negatif: Input Tidak Valid)* Pada form `Tambah Kos`, uji simpan dengan kolom wajib kosong, harga `0` atau `-50000`, jumlah kamar `-1`, serta nomor WA tidak valid (`abc`), lalu tekan `Simpan`. | Simpan ditolak dan pesan error validasi tampil pada setiap kolom yang tidak valid tanpa mengirim data ke server. | | |
+| `TC15` | `US05-AC3` | *(Negatif: Tanpa Internet)* Isi lengkap form `Tambah Kos` secara valid, matikan koneksi internet, lalu tekan `Simpan`. | Simpan gagal dengan pesan gangguan koneksi dan seluruh nilai input pada form tetap utuh (tidak terhapus). | | |
+| `TC16` | `US06-AC1` | Login sebagai `Pemilik A`, tekan `Ubah` pada salah satu kos miliknya, ubah harga sewa dan ubah jumlah kamar menjadi `0`, tekan `Simpan`, lalu buka daftar publik. | Data kos di Supabase diperbarui; dashboard pemilik dan daftar publik tetap menampilkan kos tersebut berlabel `"Penuh"`. | | |
+| `TC17` | `US06-AC1`, `US01-AC1` | Pada `Kelola Kos`, tekan tombol `-` cepat hingga jumlah kamar kos turun ke `0`, kembali ke layar utama `KosFinder` untuk mengecek badge, lalu kembali ke `Kelola Kos` dan tekan tombol `+` menjadi `1`. | Saat `0`, badge di dashboard dan daftar publik sama-sama menampilkan `"Penuh"`; setelah dinaikkan ke `1`, keduanya menampilkan `"1 kamar tersedia"`. | | |
+| `TC18` | `US06-AC2` | *(Negatif: Input Tidak Valid)* Pada mode `Ubah Kos`, isi harga `<= 0` atau jumlah kamar `< 0` lalu tekan `Simpan`. Selain itu, pada kartu di `Kelola Kos` yang kamarnya `0`, coba tekan tombol `-`. | Form menolak simpan dengan pesan validasi pada kolom harga/kamar; pada kartu dashboard tombol `-` nonaktif sehingga jumlah kamar tidak bisa kurang dari `0`. | | |
+| `TC19` | `US06-AC3` | *(Negatif: Pemilik Lain Mencoba Mengubah Data)* Login sebagai `Pemilik A` dan ambil access token (JWT) miliknya. Kirim permintaan `PATCH /rest/v1/kos?id=eq.<id_kos_pemilik_B>` ke API Supabase untuk mengubah harga/kamar kos milik `Pemilik B`. | RLS menolak operasi (`0` baris berubah / status penolakan otorisasi), data kos `Pemilik B` tetap utuh, dan aplikasi menampilkan pesan akses ditolak bila 0 baris terpengaruh. | | |
+| `TC20` | `US07-AC1` | Login sebagai `Pemilik A`, tekan `Hapus` pada salah satu kos miliknya, lalu pilih `Hapus` pada dialog konfirmasi. Cek dashboard dan daftar publik. | Kos dihapus permanen (*hard delete*) dari Supabase dan hilang dari daftar `Kelola Kos` maupun daftar publik. | | |
+| `TC21` | `US07-AC2` | *(Negatif: Batal Hapus)* Tekan `Hapus` pada kartu kos di `Kelola Kos`, lalu pilih `Batal` saat dialog konfirmasi muncul. | Dialog konfirmasi tertutup dan data kos tetap ada di Supabase, dashboard pemilik, serta daftar publik. | | |
+| `TC22` | `US07-AC3` | *(Negatif: Pemilik Lain Mencoba Menghapus Data)* Login sebagai `Pemilik A` dan kirim permintaan `DELETE /rest/v1/kos?id=eq.<id_kos_pemilik_B>` ke API Supabase menggunakan JWT `Pemilik A`. | RLS menolak operasi (`0` baris terhapus / penolakan otorisasi) dan data kos milik `Pemilik B` tetap ada di database serta daftar publik. | | |
+| `TC23` | `AGENTS.md` | Dari layar utama `KosFinder`, tekan ikon informasi (`Tentang Aplikasi`) untuk membuka halaman About. | Halaman `About` menampilkan identitas pengembang secara persis: `2415051019 - I Kadek Santa Buana Gotama`. | | |
+| `TC24` | `NFR Keamanan & Privasi` | Periksa tampilan layar publik (`KosListScreen` & `KosDetailScreen`) setelah pemilik mendaftar/login, serta periksa kode sumber dan `.env` klien. | Email login dan token sesi pemilik tidak tampil pada UI publik; `service_role` key tidak ditemukan di kode maupun konfigurasi `.env` klien. | | |
+
+---
+
+*Catatan pengisian:* Isi kolom **Hasil Nyata** dengan ringkasan kondisi yang diamati saat eksekusi uji (mis. pesan error atau status HTTP yang tampil), lalu isi kolom **Lulus** dengan `Ya` atau `Tidak`.
