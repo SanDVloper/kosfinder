@@ -82,6 +82,22 @@ class _KosListScreenState extends State<KosListScreen> {
     return provider.resetFilters();
   }
 
+  Future<void> _openOwnerArea(BuildContext context) async {
+    final isLoggedIn = context.read<AuthProvider>().isLoggedIn;
+    final kosListProvider =
+        widget.configError == null ? context.read<KosListProvider>() : null;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => isLoggedIn
+            ? const OwnerDashboardScreen()
+            : const OwnerAuthScreen(),
+      ),
+    );
+    if (mounted && kosListProvider != null) {
+      await kosListProvider.loadKos();
+    }
+  }
+
   Future<void> _showFilterSheet(
     BuildContext context,
     KosListProvider provider,
@@ -121,16 +137,7 @@ class _KosListScreenState extends State<KosListScreen> {
         actions: [
           TextButton.icon(
             key: const Key('owner_access_button'),
-            onPressed: () {
-              final isLoggedIn = context.read<AuthProvider>().isLoggedIn;
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => isLoggedIn
-                      ? const OwnerDashboardScreen()
-                      : const OwnerAuthScreen(),
-                ),
-              );
-            },
+            onPressed: () => _openOwnerArea(context),
             icon: const Icon(Icons.person_outline, size: 20),
             label: const Text('Pemilik'),
           ),
@@ -618,6 +625,7 @@ class _KosCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   _Badge(
+                    key: Key('kos_room_badge_${kos.id}'),
                     label: kos.isFull
                         ? 'Penuh'
                         : '${kos.availableRooms} kamar tersedia',
@@ -660,6 +668,7 @@ class _Badge extends StatelessWidget {
   final Color textColor;
 
   const _Badge({
+    super.key,
     required this.label,
     required this.backgroundColor,
     required this.textColor,

@@ -160,6 +160,54 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
+  Future<void> _handleAdjustRooms(
+    BuildContext context,
+    KosModel kos,
+    int delta,
+  ) async {
+    final nextRooms = kos.availableRooms + delta;
+    if (nextRooms < 0) {
+      return;
+    }
+
+    final ownerKosProvider = context.read<OwnerKosProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final updated = await ownerKosProvider.updateAvailableRooms(
+      kosId: kos.id,
+      availableRooms: nextRooms,
+    );
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (updated != null) {
+      try {
+        await Provider.of<KosListProvider>(context, listen: false).loadKos();
+      } on ProviderNotFoundException {
+        // Test atau route terisolasi mungkin tidak memasang KosListProvider.
+      }
+      if (!context.mounted) {
+        return;
+      }
+      final statusText = updated.isFull
+          ? 'Penuh (0 kamar)'
+          : '${updated.availableRooms} kamar tersedia';
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Kamar "${kos.name}" diperbarui: $statusText.'),
+        ),
+      );
+      return;
+    }
+
+    final errorMessage = ownerKosProvider.errorMessage ??
+        'Gagal memperbarui ketersediaan kamar.';
+    messenger.showSnackBar(
+      SnackBar(content: Text(errorMessage)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -362,6 +410,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   isBusy: ownerKosProvider.isSubmitting,
                   onEdit: () => _handleEditKos(context, kos),
                   onDelete: () => _handleDeleteKos(context, kos),
+                  onDecreaseRooms: () => _handleAdjustRooms(context, kos, -1),
+                  onIncreaseRooms: () => _handleAdjustRooms(context, kos, 1),
                 );
               },
             ),
@@ -377,12 +427,16 @@ class _OwnerKosCard extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onDecreaseRooms;
+  final VoidCallback onIncreaseRooms;
 
   const _OwnerKosCard({
     required this.kos,
     required this.isBusy,
     required this.onEdit,
     required this.onDelete,
+    required this.onDecreaseRooms,
+    required this.onIncreaseRooms,
   });
 
   @override
@@ -437,6 +491,7 @@ class _OwnerKosCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 _DashboardBadge(
+                  key: Key('owner_room_badge_${kos.id}'),
                   label: kos.isFull
                       ? 'Penuh'
                       : '${kos.availableRooms} kamar tersedia',
@@ -446,6 +501,46 @@ class _OwnerKosCard extends StatelessWidget {
                   textColor: kos.isFull
                       ? colorScheme.onErrorContainer
                       : colorScheme.onPrimaryContainer,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Kamar kosong',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: Key('decrease_rooms_${kos.id}'),
+                  tooltip: 'Kurangi kamar',
+                  onPressed: (isBusy || kos.availableRooms <= 0)
+                      ? null
+                      : onDecreaseRooms,
+                  icon: const Icon(Icons.remove_circle_outline),
+                  visualDensity: VisualDensity.compact,
+                ),
+                SizedBox(
+                  width: 32,
+                  child: Text(
+                    '${kos.availableRooms}',
+                    key: Key('room_count_${kos.id}'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: Key('increase_rooms_${kos.id}'),
+                  tooltip: 'Tambah kamar',
+                  onPressed: isBusy ? null : onIncreaseRooms,
+                  icon: const Icon(Icons.add_circle_outline),
+                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
@@ -485,6 +580,7 @@ class _DashboardBadge extends StatelessWidget {
   final Color textColor;
 
   const _DashboardBadge({
+    super.key,
     required this.label,
     required this.backgroundColor,
     required this.textColor,
