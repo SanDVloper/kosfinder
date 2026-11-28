@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kosfinder/core/validators.dart';
 import 'package:kosfinder/models/kos_model.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
+import 'package:kosfinder/providers/kos_list_provider.dart';
 import 'package:kosfinder/providers/owner_kos_provider.dart';
 import 'package:kosfinder/screens/kos_form_screen.dart';
 import 'package:provider/provider.dart';
@@ -94,6 +95,69 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         const SnackBar(content: Text('Data kos berhasil diperbarui.')),
       );
     }
+  }
+
+  Future<void> _handleDeleteKos(BuildContext context, KosModel kos) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus Kos Permanen?'),
+          content: Text(
+            'Data kos "${kos.name}" akan dihapus permanen dan tidak dapat dikembalikan.',
+          ),
+          actions: [
+            TextButton(
+              key: const Key('cancel_delete_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: const Key('confirm_delete_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+
+    final ownerKosProvider = context.read<OwnerKosProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final success = await ownerKosProvider.deleteKos(kos.id);
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (success) {
+      try {
+        await Provider.of<KosListProvider>(context, listen: false).loadKos();
+      } on ProviderNotFoundException {
+        // Test atau route terisolasi mungkin tidak memasang KosListProvider.
+      }
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text('Kos "${kos.name}" berhasil dihapus.')),
+      );
+      return;
+    }
+
+    final errorMessage =
+        ownerKosProvider.errorMessage ?? 'Gagal menghapus kos.';
+    messenger.showSnackBar(
+      SnackBar(content: Text(errorMessage)),
+    );
   }
 
   @override
@@ -295,7 +359,9 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 final kos = ownerKosProvider.items[index];
                 return _OwnerKosCard(
                   kos: kos,
+                  isBusy: ownerKosProvider.isSubmitting,
                   onEdit: () => _handleEditKos(context, kos),
+                  onDelete: () => _handleDeleteKos(context, kos),
                 );
               },
             ),
@@ -308,11 +374,15 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
 class _OwnerKosCard extends StatelessWidget {
   final KosModel kos;
+  final bool isBusy;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   const _OwnerKosCard({
     required this.kos,
+    required this.isBusy,
     required this.onEdit,
+    required this.onDelete,
   });
 
   @override
@@ -384,8 +454,19 @@ class _OwnerKosCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 OutlinedButton.icon(
+                  key: Key('delete_kos_${kos.id}'),
+                  onPressed: isBusy ? null : onDelete,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colorScheme.error,
+                    side: BorderSide(color: colorScheme.error),
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Hapus'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
                   key: Key('edit_kos_${kos.id}'),
-                  onPressed: onEdit,
+                  onPressed: isBusy ? null : onEdit,
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: const Text('Ubah'),
                 ),
